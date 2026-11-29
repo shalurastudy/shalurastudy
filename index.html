@@ -56,39 +56,46 @@
         width: 6px;
       }
       .custom-scrollbar::-webkit-scrollbar-track {
-        background: #1e293b;
+        background: #e5f080;
       }
       .custom-scrollbar::-webkit-scrollbar-thumb {
-        background: #334155;
+        background: #dbe4f1;
         border-radius: 9999px;
       }
-      @media (max-width: 767px) {
+      @media screen and (max-width: 767px) {
         html,
         body {
-          min-height: 100%;
           width: 100%;
+          min-height: 100%;
+          overflow-x: auto;
+          overflow-y: auto;
         }
+
         body {
-          overflow-x: hidden;
+          min-height: 100vh;
+          height: auto;
         }
+
         #contentArea {
-          overscroll-behavior: contain;
-        }
-        #appSidebar.mobile-open {
-          display: flex !important;
-          position: fixed;
-          inset: 0 auto 0 0;
-          width: min(82vw, 18rem);
-          height: 100dvh;
-          z-index: 60;
-          box-shadow: 12px 0 32px rgba(0, 0, 0, 0.45);
-        }
-        input,
-        textarea,
-        select,
-        button {
+          overscroll-behavior: auto;
+          min-width: 0;
           max-width: 100%;
         }
+      }
+      #appSidebar.mobile-open {
+        display: flex !important;
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: min(82vw, 18rem);
+        height: 100dvh;
+        z-index: 60;
+        box-shadow: 12px 0 32px rgba(0, 0, 0, 0.45);
+      }
+      input,
+      textarea,
+      select,
+      button {
+        max-width: 100%;
       }
     </style>
   </head>
@@ -264,7 +271,7 @@
               <button
                 onclick="switchTab('admin')"
                 id="nav-admin"
-                class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-amber-400/90 hover:bg-amber-400/10 transition"
+                class="hidden nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-amber-400/90 hover:bg-amber-400/10 transition"
               >
                 <i data-lucide="sliders" class="w-4 h-4 text-amber-400"></i>
                 <span>Panel Admin CMS</span>
@@ -1052,6 +1059,12 @@
 
       async function initializeApp() {
         lucide.createIcons();
+        // MENU ADMIN DISEMBUNYIKAN SECARA DEFAULT
+        const adminButton = document.getElementById("nav-admin");
+
+        if (adminButton) {
+          adminButton.classList.add("hidden");
+        }
 
         try {
           // CEK SESI LOGIN
@@ -1074,8 +1087,10 @@
             };
 
             // AMBIL DATA SESUAI AKUN
-
             await loadUserData();
+
+            // PERIKSA HAK AKSES ADMIN
+            await checkAdminRole();
           }
 
           checkAuthStatus();
@@ -1454,6 +1469,10 @@
 
       // NAVIGATION TABS SWITCHER
       function switchTab(tabName) {
+        if (tabName === "admin" && !isAdmin) {
+          alert("Akses ditolak! Khusus administrator.");
+          return;
+        }
         const tabs = [
           "dashboard",
           "materials",
@@ -1742,10 +1761,19 @@
           return;
         }
 
-        const labels = studyHistory.map((item) => item.title);
+        const chartHistory = [...studyHistory].reverse();
 
-        const values = studyHistory.map((item) => {
-          return Number(item.scorePercentage ?? item.score_percentage ?? 0);
+        const labels = chartHistory.map((item) => {
+          const date = new Date(item.createdAt);
+
+          return date.toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+          });
+        });
+
+        const values = chartHistory.map((item) => {
+          return Number(item.scorePercentage || 0);
         });
 
         if (progressChart) {
@@ -1950,6 +1978,23 @@
       // ==================================
       // EVALUASI DAN SIMPAN RIWAYAT
       // ==================================
+      async function saveCardAttempt(isUnderstood) {
+        if (!currentUser) return;
+
+        const currentMat = materialsData[activeMaterialIndex];
+        const currentCard = currentMat.cards[activeCardIndex];
+
+        const { error } = await supabaseClient.from("card_attempts").insert({
+          user_id: currentUser.id,
+          material_id: String(currentMat.id),
+          card_id: String(activeCardIndex),
+          is_understood: isUnderstood,
+        });
+
+        if (error) {
+          console.error("Gagal menyimpan jawaban kartu:", error);
+        }
+      }
 
       async function evaluateAnswer(isUnderstood) {
         const currentMat = materialsData[activeMaterialIndex];
@@ -1962,6 +2007,7 @@
         } else {
           notUnderstoodCount++;
         }
+        await saveCardAttempt(isUnderstood);
 
         activeCardIndex++;
 
@@ -2001,7 +2047,17 @@
             scorePercentage: Number(data.score_percentage),
             createdAt: data.created_at,
           });
+          const { error: progressError } = await supabaseClient
+            .from("materials")
+            .update({
+              progress: score,
+            })
+            .eq("id", currentMat.id)
+            .eq("user_id", currentUser.id);
 
+          if (progressError) {
+            console.error("Gagal memperbarui progres materi:", progressError);
+          }
           alert(
             `Sesi selesai!\n` +
               `Jumlah kartu: ${totalCards}\n` +
