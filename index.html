@@ -1389,6 +1389,21 @@
           sidebar.classList.remove("mobile-open");
         }
       }
+      document.addEventListener("click", function (event) {
+        const sidebar = document.querySelector("aside");
+        const menuButton = event.target.closest(
+          'button[onclick="toggleMobileSidebar()"]',
+        );
+
+        if (
+          sidebar &&
+          sidebar.classList.contains("mobile-open") &&
+          !sidebar.contains(event.target) &&
+          !menuButton
+        ) {
+          closeMobileSidebar();
+        }
+      });
 
       function startRealtimeSync() {
         if (!currentUser) return;
